@@ -99,3 +99,7 @@
  LHQ_STATUS_AUTO_GEN:0 "已智能委派/調度 $N$ 名將領"
  LHQ_TAG_FLAGSHIP:0 "[旗團]"
  LHQ_TAG_ATTACHED:0 "[附著]"
+ LHQ_BTN_SYNC_NAME:0 "同步右側名"
+ LHQ_OPT_AUTO_SYNC:0 "選中/改名時自動同步右側大綱欄名稱"
+ LHQ_STATUS_SYNC_SENT:0 "已同步右側名稱: $NAME$"
+ LHQ_STATUS_SYNC_SELECT:0 "請先選中該軍團再同步（已複製名稱到剪貼板）"

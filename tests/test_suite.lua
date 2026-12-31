@@ -588,6 +588,30 @@ check(world.armies[103].leader == 2, "smart_generals did NOT steal leader from i
 check(world.armies[101].leader == 3, "smart_generals assigned best general (于谦 id=3) to flagship 101")
 world.wars = {}
 
+-- Test v1.2.0 outliner name sync bridge ([LHQ-RENAME] & [LHQ-CLIP])
+logs = {}
+world.selected = 101
+handlers.on_button(game, "panel.btn_sync_name", {})
+local saw_rename = false
+for _, line in ipairs(logs) do
+  if line:find("%[LHQ%-RENAME%] seq=%d+ army=101 name=") then saw_rename = true end
+end
+check(saw_rename, "btn_sync_name emitted [LHQ-RENAME] for selected army 101")
+
+logs = {}
+handlers.on_button(game, "panel.roster.row_select", { row = 2 })
+world.selected = 101
+handlers.on_button(game, "panel.btn_sync_name", {})
+local saw_clip = false
+for _, line in ipairs(logs) do
+  if line:find("%[LHQ%-CLIP%] seq=%d+ name=") then saw_clip = true end
+end
+check(saw_clip, "btn_sync_name emitted [LHQ-CLIP] fallback for non-selected army")
+
+-- Also make sure sync_name button enabled when focused_id set
+handlers.on_button(game, "panel.chk_auto_sync", {})
+handlers.on_button(game, "panel.chk_auto_sync", {})
+
 -- Test save_data / on_session round-trip & pruning disbanded armies
 local saved2 = handlers.save_data()
 world.armies[103] = nil -- simulate disbanded army

@@ -30,7 +30,7 @@ def copy_mod():
     print(f"[OK] Copied mod files to {DST_MOD} ({dir_size(DST_MOD)} bytes)")
 
     mod_file_content = (
-        'version="1.1.0"\n'
+        'version="1.2.0"\n'
         'tags={\n'
         '\t"Utilities"\n'
         '\t"Military"\n'
@@ -96,7 +96,7 @@ def update_launcher_db():
                 (
                     MOD_NAME,
                     MOD_NAME,
-                    "1.1.0",
+                    "1.2.0",
                     json.dumps(["Utilities", "Military", "Interface"]),
                     "v1.37.*",
                     str(DST_MOD),
@@ -115,7 +115,7 @@ def update_launcher_db():
                 "name": MOD_NAME,
                 "displayName": MOD_NAME,
                 "thumbnailPath": thumb_path,
-                "version": "1.1.0",
+                "version": "1.2.0",
                 "tags": json.dumps(["Utilities", "Military", "Interface"]),
                 "requiredVersion": "v1.37.*",
                 "dirPath": str(DST_MOD),

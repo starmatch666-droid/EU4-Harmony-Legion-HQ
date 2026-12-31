@@ -99,3 +99,7 @@
  LHQ_STATUS_AUTO_GEN:0 "Assigned/shuttled $N$ general(s)"
  LHQ_TAG_FLAGSHIP:0 "[Flag]"
  LHQ_TAG_ATTACHED:0 "[Att]"
+ LHQ_BTN_SYNC_NAME:0 "Sync Name"
+ LHQ_OPT_AUTO_SYNC:0 "Auto-sync outliner name on select/rename"
+ LHQ_STATUS_SYNC_SENT:0 "Synced outliner name: $NAME$"
+ LHQ_STATUS_SYNC_SELECT:0 "Select army first to sync (copied to clipboard)"

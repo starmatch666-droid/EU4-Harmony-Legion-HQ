@@ -56,6 +56,7 @@ local opts = {
   supply_safe = true,
   auto_enroll_new = true,
   smart_general_shuttle = true,
+  auto_sync_name = true,
   map_overlay = false,
 }
 
@@ -65,8 +66,10 @@ local recall_jobs = {}       -- [army_id] = { army, hq, dest, started_day }
 local corps_jobs = {}        -- [sub_army_id] = { target, hq, started_day }
 local repl_jobs = {}         -- [army_id] = replenish job table
 local claimed_recruits = {}  -- [recruit_army_id] = target_legion_id
+local synced_names = {}      -- [army_id] = last synced outliner name
 local roster_ids = {}        -- ordered army IDs matching visible list rows
 local rand_seed = 1
+local rename_seq = 0
 
 local panel_open = false
 local selected_unit = nil    -- currently selected army in single_unitpanel
@@ -199,12 +202,72 @@ local function leader_label_of(game, army)
   return tostring(army.leader)
 end
 
+local function sanitize_outliner_name(s)
+  local clean = tostring(s or ""):gsub("[\r\n\t]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  local chars = 0
+  local out = {}
+  local i = 1
+  local len = #clean
+  while i <= len and chars < 32 do
+    local b = clean:byte(i)
+    local step = 1
+    if b >= 240 then step = 4
+    elseif b >= 224 then step = 3
+    elseif b >= 192 then step = 2
+    end
+    out[#out + 1] = clean:sub(i, math.min(len, i + step - 1))
+    i = i + step
+    chars = chars + 1
+  end
+  return table.concat(out)
+end
+
+local function full_name_of(lg)
+  local hq_name = (lg and lg.hq and hqs[lg.hq] and hqs[lg.hq].name) or tr("LHQ_STATUS_HQ_NONE")
+  return sanitize_outliner_name(naming.format_full(lg, hq_name, opts))
+end
+
+local function emit_rename_sync(game, army_id, allow_clip_fallback, force)
+  local lg = army_id and legions[army_id] or nil
+  if not lg then return false end
+  local full = full_name_of(lg)
+  if full == "" then return false end
+  if not force and synced_names[army_id] == full then return false end
+
+  if game.army.selected() == army_id then
+    rename_seq = rename_seq + 1
+    log("[LHQ-RENAME] seq=" .. tostring(rename_seq) .. " army=" .. tostring(army_id) .. " name=" .. full)
+    synced_names[army_id] = full
+    set_status("LHQ_STATUS_SYNC_SENT", { NAME = full })
+    return true
+  elseif allow_clip_fallback then
+    local a = game.army.get(army_id)
+    if a and a.province then look_at_province(game, a.province) end
+    rename_seq = rename_seq + 1
+    log("[LHQ-CLIP] seq=" .. tostring(rename_seq) .. " name=" .. full)
+    set_status("LHQ_STATUS_SYNC_SELECT")
+  end
+  return false
+end
+
+local function maybe_sync_selected(game)
+  if not opts.auto_sync_name then return end
+  local sid = game.army.selected()
+  if sid and legions[sid] then
+    emit_rename_sync(game, sid, false, false)
+  end
+end
+
 local function paint_unit_button(game)
   local now = game.army.selected()
-  if now ~= selected_unit then
+  local changed = (now ~= selected_unit)
+  if changed then
     selected_unit = now
     if now and not focused_id and legions[now] then
       focused_id = now
+    end
+    if now and legions[now] and opts.auto_sync_name then
+      emit_rename_sync(game, now, false, false)
     end
   end
 
@@ -396,6 +459,7 @@ local function paint_panel(game)
   w.chk_auto_enroll.frame = opts.auto_enroll_new and 2 or 1
   w.chk_hq_suffix.frame = opts.show_hq_suffix and 2 or 1
   w.chk_smart_generals.frame = opts.smart_general_shuttle and 2 or 1
+  w.chk_auto_sync.frame = opts.auto_sync_name and 2 or 1
 
   if status_vals then
     w.status_text.text = { key = status_key, values = status_vals }
@@ -603,13 +667,13 @@ local function handle_panel_button(game, widget, click)
   end
 
   if widget == "btn_style" then
-    opts.style = naming.cycle_style(opts.style); ui_dirty = true; last_unit_btn_sig = nil
+    opts.style = naming.cycle_style(opts.style); ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "btn_num" then
-    opts.numeral = naming.cycle_numeral(opts.numeral); ui_dirty = true; last_unit_btn_sig = nil
+    opts.numeral = naming.cycle_numeral(opts.numeral); ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "btn_auto_hq" then
-    do_auto_hq(game)
+    do_auto_hq(game); maybe_sync_selected(game)
   elseif widget == "btn_auto_name" then
-    do_auto_name_all(game)
+    do_auto_name_all(game); maybe_sync_selected(game)
   elseif widget == "btn_recall_all" then
     do_recall_all(game)
   elseif widget == "btn_repl_all" then
@@ -625,7 +689,7 @@ local function handle_panel_button(game, widget, click)
     lg.role = naming.cycle_role(lg.role)
     lg.serial = naming.next_serial(legions, lg.role, focused_id)
     lg.template = replenish.default_template(lg.role)
-    ui_dirty = true; last_unit_btn_sig = nil
+    ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "btn_cycle_epithet" and focused_id and legions[focused_id] then
     local lg = legions[focused_id]
     if click and click.shift then
@@ -636,19 +700,19 @@ local function handle_panel_button(game, widget, click)
     else
       lg.epithet_idx = naming.cycle_epithet(opts.style, lg.epithet_idx, 1)
     end
-    ui_dirty = true; last_unit_btn_sig = nil
+    ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "btn_clear_epithet" and focused_id and legions[focused_id] then
     legions[focused_id].epithet_idx = 0
-    ui_dirty = true; last_unit_btn_sig = nil
+    ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "btn_next_hq" and focused_id and legions[focused_id] then
     local ids = hq.sorted_hq_ids(hqs)
     if #ids > 0 then
       local lg = legions[focused_id]
       lg.hq = naming.cycle_list(ids, lg.hq)
-      ui_dirty = true; last_unit_btn_sig = nil
+      ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
     end
   elseif widget == "btn_set_hq" and focused_id then
-    do_set_hq_here(game, focused_id)
+    do_set_hq_here(game, focused_id); maybe_sync_selected(game)
   elseif widget == "btn_del_hq" and focused_id then
     do_remove_hq(focused_id)
   elseif widget == "btn_recall_one" and focused_id then
@@ -674,6 +738,8 @@ local function handle_panel_button(game, widget, click)
     local n = corps.assign_generals_smart(game, legions, hqs, cached_in_war)
     set_status("LHQ_STATUS_AUTO_GEN", { N = n })
     last_unit_btn_sig = nil
+  elseif widget == "btn_sync_name" and focused_id then
+    emit_rename_sync(game, focused_id, true, true)
   elseif widget == "btn_goto_army" and focused_id then
     local a = game.army.get(focused_id)
     if a and a.province then look_at_province(game, a.province) end
@@ -691,8 +757,9 @@ local function handle_panel_button(game, widget, click)
   elseif widget == "chk_auto_leader" then opts.auto_assign_leader = not opts.auto_assign_leader; ui_dirty = true
   elseif widget == "chk_supply_safe" then opts.supply_safe = not opts.supply_safe; ui_dirty = true
   elseif widget == "chk_auto_enroll" then opts.auto_enroll_new = not opts.auto_enroll_new; ui_dirty = true
-  elseif widget == "chk_hq_suffix" then opts.show_hq_suffix = not opts.show_hq_suffix; ui_dirty = true; last_unit_btn_sig = nil
+  elseif widget == "chk_hq_suffix" then opts.show_hq_suffix = not opts.show_hq_suffix; ui_dirty = true; last_unit_btn_sig = nil; maybe_sync_selected(game)
   elseif widget == "chk_smart_generals" then opts.smart_general_shuttle = not opts.smart_general_shuttle; ui_dirty = true
+  elseif widget == "chk_auto_sync" then opts.auto_sync_name = not opts.auto_sync_name; ui_dirty = true; maybe_sync_selected(game)
   end
 end
 
@@ -700,7 +767,7 @@ end
 return {
   windows = {
     panel = {
-      size = { 900, 720 },
+      size = { 900, 748 },
       title = { key = "LHQ_TITLE" },
       ribbon = "blue",
       close = true,
@@ -769,8 +836,9 @@ return {
         { type = "button", name = "btn_corps_detach", text = { key = "LHQ_BTN_CORPS_DETACH" }, size = { 109, 31 }, at = { 648, 390 } },
         { type = "button", name = "btn_auto_generals", text = { key = "LHQ_BTN_AUTO_GENERALS" }, size = { 109, 31 }, at = { 762, 390 } },
 
-        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 149, 31 }, at = { 534, 425 } },
-        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 149, 31 }, at = { 692, 425 } },
+        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 109, 31 }, at = { 534, 425 } },
+        { type = "button", name = "btn_sync_name", text = { key = "LHQ_BTN_SYNC_NAME" }, size = { 109, 31 }, at = { 648, 425 } },
+        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 109, 31 }, at = { 762, 425 } },
 
         -- Template composition steppers (sprite arrows, no text snapping)
         { type = "button", name = "tpl_inf_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 534, 462 } },
@@ -814,8 +882,11 @@ return {
         { type = "button", name = "chk_smart_generals", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 598 } },
         { type = "text", name = "lbl_smart_generals", text = { key = "LHQ_OPT_SMART_GENERALS" }, size = { 390, 20 }, at = { 490, 601 } },
 
-        -- Status footer (safely above 720 - 60 = 660 Close button)
-        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 628 } },
+        { type = "button", name = "chk_auto_sync", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 624 } },
+        { type = "text", name = "lbl_auto_sync", text = { key = "LHQ_OPT_AUTO_SYNC" }, size = { 390, 20 }, at = { 50, 627 } },
+
+        -- Status footer (safely above 748 - 60 = 688 Close button)
+        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 654 } },
       },
     },
   },
@@ -823,7 +894,8 @@ return {
   on_session = function(game, saved)
     hq.reset()
     map_overlay.reset()
-    hqs, legions, recall_jobs, corps_jobs, repl_jobs, claimed_recruits, roster_ids = {}, {}, {}, {}, {}, {}, {}
+    hqs, legions, recall_jobs, corps_jobs, repl_jobs, claimed_recruits, synced_names, roster_ids = {}, {}, {}, {}, {}, {}, {}, {}
+    rename_seq = 0
     selected_unit, focused_id, last_unit_btn_sig = nil, nil, nil
     panel_open = false
 
@@ -843,9 +915,18 @@ return {
         for _, k in ipairs({
           "show_hq_suffix", "auto_return_on_peace", "auto_drill_at_hq",
           "stop_drill_on_war", "auto_assign_leader", "supply_safe", "auto_enroll_new",
-          "smart_general_shuttle",
+          "smart_general_shuttle", "auto_sync_name",
         }) do
           if type(so[k]) == "boolean" then opts[k] = so[k] end
+        end
+      end
+
+      if type(saved.synced_names) == "table" then
+        for k, v in pairs(saved.synced_names) do
+          local num_k = tonumber(k)
+          if num_k and type(v) == "string" then
+            synced_names[num_k] = v
+          end
         end
       end
 
@@ -1039,19 +1120,23 @@ return {
         end
         if panel_open then game.window.close("panel") else game.window.open("panel") end
       elseif selected_unit then
-        local a = game.army.get(selected_unit)
-        if not a then return end
-        local lg = ensure_legion(game, a, false)
-        if not lg.hq or not hqs[lg.hq] then
-          do_set_hq_here(game, selected_unit)
-        elseif hq.is_at_hq(game, a, lg.hq) then
-          if hq.is_drilling(a) then
-            pcall(game.army.stop_drill, selected_unit)
-          elseif a.leader ~= nil then
-            pcall(game.army.drill, selected_unit)
-          end
+        if click and click.shift then
+          emit_rename_sync(game, selected_unit, false, true)
         else
-          do_recall_one(game, selected_unit)
+          local a = game.army.get(selected_unit)
+          if not a then return end
+          local lg = ensure_legion(game, a, false)
+          if not lg.hq or not hqs[lg.hq] then
+            do_set_hq_here(game, selected_unit)
+          elseif hq.is_at_hq(game, a, lg.hq) then
+            if hq.is_drilling(a) then
+              pcall(game.army.stop_drill, selected_unit)
+            elseif a.leader ~= nil then
+              pcall(game.army.drill, selected_unit)
+            end
+          else
+            do_recall_one(game, selected_unit)
+          end
         end
       end
       last_unit_btn_sig = nil
@@ -1110,9 +1195,11 @@ return {
         supply_safe = opts.supply_safe,
         auto_enroll_new = opts.auto_enroll_new,
         smart_general_shuttle = opts.smart_general_shuttle,
+        auto_sync_name = opts.auto_sync_name,
       },
       hqs = hq_list,
       legions = lg_list,
+      synced_names = synced_names,
     }
   end,
 }
