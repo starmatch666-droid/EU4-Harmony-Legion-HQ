@@ -213,12 +213,54 @@ local function make_mock()
     end
   end
 
-  local function make_proxy(tbl, prefix)
+  -- Build widget-type map from panel definition to enforce Harmony 1.5.2 runtime property whitelist
+  local panel_widget_kinds = {}
+  local row_widget_kinds = {}
+  local function classify(it)
+    if it.type == "button" then
+      return it.sprite and "sprite_button" or "text_button"
+    end
+    return it.type
+  end
+  local function index_items(items, dst)
+    for _, it in ipairs(items or {}) do
+      if it.name then dst[it.name] = classify(it) end
+      if it.type == "row" then index_items(it.items, dst) end
+      if it.type == "list" and it.row and it.row.items then
+        index_items(it.row.items, row_widget_kinds)
+      end
+    end
+  end
+  index_items(handlers.windows.panel.items, panel_widget_kinds)
+
+  local ALLOWED_PROPS = {
+    text_button = { visible = true, enabled = true, tooltip = true },
+    sprite_button = { visible = true, enabled = true, tooltip = true, frame = true },
+    text = { visible = true, tooltip = true, text = true },
+    list = { visible = true, tooltip = true, rows = true },
+  }
+
+  local function assert_prop_allowed(kind_map, wname, prop, ctx)
+    if not kind_map then return end
+    local wkind = kind_map[wname]
+    if not wkind then
+      error("FAIL: " .. ctx .. " unknown widget '" .. tostring(wname) .. "'", 2)
+    end
+    local allowed = ALLOWED_PROPS[wkind]
+    if not allowed or not allowed[prop] then
+      error("FAIL: " .. ctx .. "." .. tostring(prop) .. " is NOT allowed on " .. wkind .. " in Harmony 1.5.2!", 2)
+    end
+  end
+
+  local function make_proxy(tbl, prefix, kind_map)
     return setmetatable({}, {
       __index = function(_, k)
         if not tbl[k] then
           tbl[k] = setmetatable({}, {
             __newindex = function(t, p, v)
+              if kind_map then
+                assert_prop_allowed(kind_map, k, p, prefix .. "." .. tostring(k))
+              end
               if p == "text" or p == "tooltip" then
                 assert_text_spec(v, prefix .. "." .. tostring(k) .. "." .. tostring(p))
               elseif p == "rows" then
@@ -233,11 +275,11 @@ local function make_mock()
                     if type(wprops) ~= "table" then
                       error("FAIL: rows[" .. ri .. "]." .. tostring(wk) .. " must be a table of widget properties", 2)
                     end
-                    if wprops.text ~= nil then
-                      assert_text_spec(wprops.text, prefix .. "." .. tostring(k) .. ".rows[" .. ri .. "]." .. tostring(wk) .. ".text")
-                    end
-                    if wprops.tooltip ~= nil then
-                      assert_text_spec(wprops.tooltip, prefix .. "." .. tostring(k) .. ".rows[" .. ri .. "]." .. tostring(wk) .. ".tooltip")
+                    for prop, pval in pairs(wprops) do
+                      assert_prop_allowed(row_widget_kinds, wk, prop, prefix .. "." .. tostring(k) .. ".rows[" .. ri .. "]." .. tostring(wk))
+                      if prop == "text" or prop == "tooltip" then
+                        assert_text_spec(pval, prefix .. "." .. tostring(k) .. ".rows[" .. ri .. "]." .. tostring(wk) .. "." .. tostring(prop))
+                      end
                     end
                   end
                 end
@@ -356,13 +398,13 @@ local function make_mock()
       paint = function(colors) world.map_paints = world.map_paints + 1; return true end,
       release = function() world.map_releases = world.map_releases + 1; return true end,
     },
-    ui = make_proxy(world.ui_state, "game.ui"),
+    ui = make_proxy(world.ui_state, "game.ui", nil),
     window = setmetatable({
       open = function(name) world.window_open = true; handlers.on_window(game, name, true) end,
       close = function(name) world.window_open = false; handlers.on_window(game, name, false) end,
     }, {
       __index = function(_, name)
-        return make_proxy(world.win_state[name] or {}, "game.window." .. tostring(name))
+        return make_proxy(world.win_state[name] or {}, "game.window." .. tostring(name), name == "panel" and panel_widget_kinds or nil)
       end
     }),
   }
@@ -394,8 +436,9 @@ handlers.on_button(game, "panel.btn_style", {})
 handlers.on_button(game, "panel.btn_num", {})
 handlers.on_button(game, "panel.btn_cycle_epithet", {})
 handlers.on_button(game, "panel.btn_cycle_role", {})
-check(world.win_state.panel.btn_style.text.values.STYLE:find("EUROPEAN") ~= nil, "style cycled to european")
-check(world.win_state.panel.btn_num.text.values.NUM:find("ARABIC") ~= nil, "numeral cycled to arabic")
+check(world.win_state.panel.summary.text.values.STYLE:find("EUROPEAN") ~= nil, "style cycled to european")
+check(world.win_state.panel.summary.text.values.NUM:find("ARABIC") ~= nil, "numeral cycled to arabic")
+check(world.win_state.panel.btn_style.tooltip.text:find("EUROPEAN") ~= nil, "btn_style tooltip shows european")
 
 -- Test map overlay toggle & release on close
 handlers.on_button(game, "panel.btn_map", {})

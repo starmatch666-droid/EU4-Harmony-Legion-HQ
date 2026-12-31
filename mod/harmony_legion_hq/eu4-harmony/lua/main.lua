@@ -250,13 +250,21 @@ local function paint_panel(game)
     if repl_jobs[id] then jobs_n = jobs_n + 1 end
   end
 
+  local style_label = tr(naming.STYLE_KEY[opts.style])
+  local num_label = tr(naming.NUMERAL_KEY[opts.numeral])
+  local map_label = tr(opts.map_overlay and "LHQ_ON" or "LHQ_OFF")
+
   w.summary.text = {
     key = "LHQ_SUMMARY",
-    values = { LEGIONS = total_lg, HQS = total_hq, DRILLING = drilling, RECALLING = recalling, JOBS = jobs_n },
+    values = {
+      LEGIONS = total_lg, HQS = total_hq, DRILLING = drilling,
+      RECALLING = recalling, JOBS = jobs_n,
+      STYLE = style_label, NUM = num_label, MAP = map_label,
+    },
   }
-  w.btn_style.text = { key = "LHQ_STYLE_BTN", values = { STYLE = tr(naming.STYLE_KEY[opts.style]) } }
-  w.btn_num.text = { key = "LHQ_NUM_BTN", values = { NUM = tr(naming.NUMERAL_KEY[opts.numeral]) } }
-  w.btn_map.text = { key = "LHQ_BTN_MAP", values = { STATE = tr(opts.map_overlay and "LHQ_ON" or "LHQ_OFF") } }
+  w.btn_style.tooltip = { text = tr("LHQ_STYLE_BTN") .. ": " .. style_label }
+  w.btn_num.tooltip = { text = tr("LHQ_NUM_BTN") .. ": " .. num_label }
+  w.btn_map.tooltip = { text = tr("LHQ_BTN_MAP") .. ": " .. map_label }
 
   -- Build sorted roster rows
   local list_ids = {}
@@ -272,17 +280,18 @@ local function paint_panel(game)
   for _, id in ipairs(list_ids) do
     local lg = legions[id]
     local a = alive[id]
-    local hq_name = (lg.hq and hqs[lg.hq] and hqs[lg.hq].name) or tr("LHQ_STATUS_HQ_NONE")
-    local name_str = (id == focused_id and "> " or "") .. naming.format_full(lg, hq_name, opts)
+    local has_hq = (lg.hq ~= nil and hqs[lg.hq] ~= nil)
+    local hq_name = has_hq and hqs[lg.hq].name or tr("LHQ_STATUS_HQ_NONE")
+    local name_str = naming.format_full(lg, hq_name, opts)
     local str_k = math.floor((a and tonumber(a.strength) or 0) + 0.5)
     local max_k = math.floor((a and tonumber(a.max_strength) or 0) + 0.5)
     local meta = string.format("%dk/%dk | %s | %s", str_k, max_k, hq_name, status_label_of(game, a, lg))
     rows[#rows + 1] = {
-      row_select = { text = { text = name_str } },
+      row_select = { frame = (id == focused_id) and 2 or 1 },
+      row_title = { text = { text = name_str } },
       row_meta = { text = { text = meta } },
-      row_goto = { text = { key = "LHQ_ROW_GOTO" } },
-      row_recall = { text = { key = "LHQ_ROW_RECALL" } },
-      row_replenish = { text = { key = "LHQ_ROW_REPL" } },
+      row_recall = { enabled = has_hq },
+      row_replenish = { enabled = has_hq },
     }
   end
   w.roster.rows = rows
@@ -290,13 +299,26 @@ local function paint_panel(game)
   -- Right inspector
   local lg = focused_id and legions[focused_id] or nil
   local a = focused_id and alive[focused_id] or nil
-  if not lg or not a then
+  local has_sel = (lg ~= nil and a ~= nil)
+  w.btn_cycle_role.enabled = has_sel
+  w.btn_cycle_epithet.enabled = has_sel
+  w.btn_clear_epithet.enabled = has_sel
+  w.btn_next_hq.enabled = has_sel
+  w.btn_set_hq.enabled = has_sel
+  w.btn_del_hq.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_recall_one.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_drill_one.enabled = has_sel
+  w.btn_repl_one.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_goto_army.enabled = has_sel
+  w.btn_goto_hq.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+
+  if not has_sel then
     w.detail_name.text = { key = "LHQ_NO_SEL" }
     w.detail_meta.text = { text = "" }
     w.detail_hq.text = { text = "" }
     w.detail_tpl.text = { text = "" }
-    w.btn_cycle_role.text = { key = "LHQ_BTN_CYCLE_ROLE", values = { ROLE = "-" } }
-    w.btn_cycle_epithet.text = { key = "LHQ_BTN_CYCLE_EPITHET", values = { EPITHET = "-" } }
+    w.btn_cycle_role.tooltip = { key = "LHQ_BTN_CYCLE_ROLE" }
+    w.btn_cycle_epithet.tooltip = { key = "LHQ_BTN_CYCLE_EPITHET" }
     w.tpl_inf_lbl.text = { text = "0" }
     w.tpl_cav_lbl.text = { text = "0" }
     w.tpl_art_lbl.text = { text = "0" }
@@ -307,12 +329,15 @@ local function paint_panel(game)
     local units = a.units or {}
     local tpl = replenish.ensure_template(lg)
     local def = replenish.compute_deficit(a, tpl)
+    local role_name = tr(naming.ROLE_KEY[lg.role] or "LHQ_ROLE_FIELD")
     local ep = naming.epithet_name(opts.style, lg.epithet_idx) or tr("LHQ_STATUS_EPITHET_NONE")
 
     w.detail_name.text = { text = naming.format_full(lg, hq_name, opts) }
     w.detail_meta.text = {
       key = "LHQ_DETAIL_META",
       values = {
+        ROLE = role_name,
+        EPITHET = ep,
         STR = math.floor((tonumber(a.strength) or 0) + 0.5),
         MAX = math.floor((tonumber(a.max_strength) or 0) + 0.5),
         INF = tonumber(units.infantry) or 0,
@@ -329,8 +354,8 @@ local function paint_panel(game)
       key = "LHQ_DETAIL_TPL",
       values = { INF = tpl.inf, CAV = tpl.cav, ART = tpl.art, DEF = def.total },
     }
-    w.btn_cycle_role.text = { key = "LHQ_BTN_CYCLE_ROLE", values = { ROLE = tr(naming.ROLE_KEY[lg.role] or "LHQ_ROLE_FIELD") } }
-    w.btn_cycle_epithet.text = { key = "LHQ_BTN_CYCLE_EPITHET", values = { EPITHET = ep } }
+    w.btn_cycle_role.tooltip = { text = tr("LHQ_BTN_CYCLE_ROLE") .. ": " .. role_name }
+    w.btn_cycle_epithet.tooltip = { text = tr("LHQ_BTN_CYCLE_EPITHET") .. ": " .. ep }
     w.tpl_inf_lbl.text = { text = tr("LHQ_TPL_INF") .. tostring(tpl.inf) }
     w.tpl_cav_lbl.text = { text = tr("LHQ_TPL_CAV") .. tostring(tpl.cav) }
     w.tpl_art_lbl.text = { text = tr("LHQ_TPL_ART") .. tostring(tpl.art) }
@@ -651,11 +676,12 @@ return {
           row = {
             size = { 476, 56 },
             items = {
-              { type = "button", name = "row_select", text = { text = "-" }, size = { 224, 32 }, at = { 2, 2 } },
-              { type = "text", name = "row_meta", text = { text = "" }, size = { 224, 18 }, at = { 4, 36 } },
-              { type = "button", name = "row_goto", text = { key = "LHQ_ROW_GOTO" }, size = { 79, 31 }, at = { 232, 12 } },
-              { type = "button", name = "row_recall", text = { key = "LHQ_ROW_RECALL" }, size = { 79, 31 }, at = { 314, 12 } },
-              { type = "button", name = "row_replenish", text = { key = "LHQ_ROW_REPL" }, size = { 79, 31 }, at = { 396, 12 } },
+              { type = "button", name = "row_select", sprite = "GFX_checkbox_gold_24", frame = 1, size = { 24, 24 }, at = { 4, 16 } },
+              { type = "text", name = "row_title", font = "heading", text = { text = "-" }, size = { 200, 24 }, at = { 32, 4 } },
+              { type = "text", name = "row_meta", text = { text = "" }, size = { 200, 18 }, at = { 32, 30 } },
+              { type = "button", name = "row_goto", text = { key = "LHQ_ROW_GOTO" }, size = { 79, 31 }, at = { 235, 12 } },
+              { type = "button", name = "row_recall", text = { key = "LHQ_ROW_RECALL" }, size = { 79, 31 }, at = { 316, 12 } },
+              { type = "button", name = "row_replenish", text = { key = "LHQ_ROW_REPL" }, size = { 79, 31 }, at = { 397, 12 } },
             },
           },
         },
