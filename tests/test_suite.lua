@@ -34,7 +34,38 @@ local safe_bottom = ph - 60
 local seen_names = {}
 local valid_types = { text = true, icon = true, button = true, progress = true, flag = true, list = true, column = true, row = true }
 
+local VANILLA_TEXT_BUTTONS = {
+  { 79, 31 }, { 109, 31 }, { 149, 31 }, { 189, 31 }, { 224, 32 },
+}
+
+local function snap_text_button(w, h)
+  local best_w, best_h, best_diff = 79, 31, math.huge
+  for _, cand in ipairs(VANILLA_TEXT_BUTTONS) do
+    local diff = math.abs(w - cand[1])
+    if diff < best_diff then
+      best_diff = diff
+      best_w, best_h = cand[1], cand[2]
+    end
+  end
+  return best_w, best_h
+end
+
+local function rects_overlap(a, b)
+  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
 local function validate_items(items, max_w, max_h, in_row, ctx)
+  local rects = {}
+  local function record_rect(name, x, y, w, h)
+    local cur = { name = tostring(name), x = x, y = y, w = w, h = h }
+    for _, prev in ipairs(rects) do
+      check(not rects_overlap(prev, cur),
+        string.format("%s no overlap: %s(%d,%d,%dx%d) vs %s(%d,%d,%dx%d)",
+          ctx, prev.name, prev.x, prev.y, prev.w, prev.h, cur.name, cur.x, cur.y, cur.w, cur.h))
+    end
+    rects[#rects + 1] = cur
+  end
+
   for i, it in ipairs(items or {}) do
     check(valid_types[it.type], ctx .. "[" .. i .. "] valid type: " .. tostring(it.type))
     if it.name then
@@ -55,8 +86,12 @@ local function validate_items(items, max_w, max_h, in_row, ctx)
       for j, child in ipairs(it.items or {}) do
         check(child.size and child.size[1] > 0 and child.size[2] > 0, "row child has size")
         local cw, ch = child.size[1], child.size[2]
-        check(cur_x + cw <= max_w, string.format("row child %s fits X (%d+%d <= %d)", tostring(child.name), cur_x, cw, max_w))
-        check(y + ch <= max_h, string.format("row child %s fits Y (%d+%d <= %d)", tostring(child.name), y, ch, max_h))
+        if child.type == "button" and child.text then
+          cw, ch = snap_text_button(cw, ch)
+        end
+        check(cur_x + cw <= max_w, string.format("row child %s fits X after snap (%d+%d <= %d)", tostring(child.name), cur_x, cw, max_w))
+        check(y + ch <= max_h, string.format("row child %s fits Y after snap (%d+%d <= %d)", tostring(child.name), y, ch, max_h))
+        record_rect(child.name or ("row_child_" .. j), cur_x, y, cw, ch)
         if child.name then
           check(not seen_names[child.name], "Unique widget name: " .. child.name)
           seen_names[child.name] = true
@@ -71,20 +106,25 @@ local function validate_items(items, max_w, max_h, in_row, ctx)
       local x, y = it.at[1], it.at[2]
       local w, h = it.size[1], it.size[2]
       check(x + w <= max_w and y + h <= max_h, string.format("list %s fits window (%d+%d<=%d, %d+%d<=%d)", it.name, x, w, max_w, y, h, max_h))
+      record_rect(it.name, x, y, w, h)
       validate_items(it.row.items, it.row.size[1], it.row.size[2], true, it.name .. ".row")
     else
       if it.at and it.size then
         local x, y, w, h = it.at[1], it.at[2], it.size[1], it.size[2]
+        if it.type == "button" and it.text then
+          w, h = snap_text_button(w, h)
+        end
         check(x >= 0 and y >= 0, ctx .. " " .. tostring(it.name) .. " non-negative pos")
-        check(x + w <= max_w, string.format("%s %s fits X (%d+%d <= %d)", ctx, tostring(it.name), x, w, max_w))
-        check(y + h <= max_h, string.format("%s %s fits Y (%d+%d <= %d)", ctx, tostring(it.name), y, h, max_h))
+        check(x + w <= max_w, string.format("%s %s fits X after snap (%d+%d <= %d)", ctx, tostring(it.name), x, w, max_w))
+        check(y + h <= max_h, string.format("%s %s fits Y after snap (%d+%d <= %d)", ctx, tostring(it.name), y, h, max_h))
+        record_rect(it.name or (ctx .. "_" .. i), x, y, w, h)
       end
     end
   end
 end
 
 validate_items(panel.items, pw, safe_bottom, false, "panel")
-print("[PASS] All window widgets strictly fit inside 880x640 (above Close button)")
+print("[PASS] All window widgets strictly fit inside 900x710 after Harmony button snapping with zero overlap")
 
 -- ========================================================================
 -- 2. Naming engine tests

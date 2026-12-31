@@ -616,7 +616,7 @@ end
 return {
   windows = {
     panel = {
-      size = { 880, 700 },
+      size = { 900, 710 },
       title = { key = "LHQ_TITLE" },
       ribbon = "blue",
       close = true,
@@ -624,105 +624,106 @@ return {
       entry = { image = "gfx/interface/harmony_legion_hq_entry.tga", tooltip = { key = "LHQ_TITLE" } },
       items = {
         -- Summary banner
-        { type = "text", name = "summary", font = "heading", text = { key = "LHQ_STATUS_READY" }, size = { 832, 24 }, at = { 24, 58 } },
+        { type = "text", name = "summary", font = "heading", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 56 } },
 
-        -- Top toolbar row (total width 788 + 42 = 830, ends x=854)
-        { type = "row", at = { 24, 88 }, spacing = 7, items = {
-          { type = "button", name = "btn_style", text = { key = "LHQ_STYLE_BTN" }, size = { 128, 28 } },
-          { type = "button", name = "btn_num", text = { key = "LHQ_NUM_BTN" }, size = { 124, 28 } },
-          { type = "button", name = "btn_auto_hq", text = { key = "LHQ_BTN_AUTO_HQ" }, size = { 102, 28 } },
-          { type = "button", name = "btn_auto_name", text = { key = "LHQ_BTN_AUTO_NAME" }, size = { 112, 28 } },
-          { type = "button", name = "btn_recall_all", text = { key = "LHQ_BTN_RECALL_ALL" }, size = { 112, 28 } },
-          { type = "button", name = "btn_repl_all", text = { key = "LHQ_BTN_REPLENISH_ALL" }, size = { 112, 28 } },
-          { type = "button", name = "btn_map", text = { key = "LHQ_BTN_MAP" }, size = { 98, 28 } },
+        -- Top toolbar row (exact vanilla button_type widths: 149 + 6*109 + 6*6 = 839, ends x=859 <= 900)
+        { type = "row", at = { 20, 86 }, spacing = 6, items = {
+          { type = "button", name = "btn_style", text = { key = "LHQ_STYLE_BTN" }, size = { 149, 31 } },
+          { type = "button", name = "btn_num", text = { key = "LHQ_NUM_BTN" }, size = { 109, 31 } },
+          { type = "button", name = "btn_auto_hq", text = { key = "LHQ_BTN_AUTO_HQ" }, size = { 109, 31 } },
+          { type = "button", name = "btn_auto_name", text = { key = "LHQ_BTN_AUTO_NAME" }, size = { 109, 31 } },
+          { type = "button", name = "btn_recall_all", text = { key = "LHQ_BTN_RECALL_ALL" }, size = { 109, 31 } },
+          { type = "button", name = "btn_repl_all", text = { key = "LHQ_BTN_REPLENISH_ALL" }, size = { 109, 31 } },
+          { type = "button", name = "btn_map", text = { key = "LHQ_BTN_MAP" }, size = { 109, 31 } },
         } },
 
         -- Section headers
-        { type = "text", name = "sec_roster", font = "heading", text = { key = "LHQ_SEC_ROSTER" }, size = { 480, 22 }, at = { 24, 124 } },
-        { type = "text", name = "sec_hq", font = "heading", text = { key = "LHQ_SEC_HQ" }, size = { 338, 22 }, at = { 518, 124 } },
+        { type = "text", name = "sec_roster", font = "heading", text = { key = "LHQ_SEC_ROSTER" }, size = { 500, 22 }, at = { 20, 126 } },
+        { type = "text", name = "sec_hq", font = "heading", text = { key = "LHQ_SEC_HQ" }, size = { 346, 22 }, at = { 534, 126 } },
 
-        -- Left column: scrollable roster list (row widgets fit inside 456x46)
+        -- Left column: scrollable roster list (row widgets fit inside 476x56 using exact vanilla button sizes)
         {
           type = "list",
           name = "roster",
-          at = { 24, 150 },
-          size = { 480, 300 },
+          at = { 20, 152 },
+          size = { 500, 316 },
           spacing = 4,
           row = {
-            size = { 456, 46 },
+            size = { 476, 56 },
             items = {
-              { type = "button", name = "row_select", text = { text = "-" }, size = { 290, 22 }, at = { 4, 2 } },
-              { type = "text", name = "row_meta", text = { text = "" }, size = { 286, 18 }, at = { 8, 25 } },
-              { type = "button", name = "row_goto", text = { key = "LHQ_ROW_GOTO" }, size = { 48, 28 }, at = { 298, 9 } },
-              { type = "button", name = "row_recall", text = { key = "LHQ_ROW_RECALL" }, size = { 48, 28 }, at = { 350, 9 } },
-              { type = "button", name = "row_replenish", text = { key = "LHQ_ROW_REPL" }, size = { 50, 28 }, at = { 402, 9 } },
+              { type = "button", name = "row_select", text = { text = "-" }, size = { 224, 32 }, at = { 2, 2 } },
+              { type = "text", name = "row_meta", text = { text = "" }, size = { 224, 18 }, at = { 4, 36 } },
+              { type = "button", name = "row_goto", text = { key = "LHQ_ROW_GOTO" }, size = { 79, 31 }, at = { 232, 12 } },
+              { type = "button", name = "row_recall", text = { key = "LHQ_ROW_RECALL" }, size = { 79, 31 }, at = { 314, 12 } },
+              { type = "button", name = "row_replenish", text = { key = "LHQ_ROW_REPL" }, size = { 79, 31 }, at = { 396, 12 } },
             },
           },
         },
 
-        -- Right column: selected legion & HQ inspector
-        { type = "text", name = "detail_name", font = "heading", text = { key = "LHQ_NO_SEL" }, size = { 338, 24 }, at = { 518, 150 } },
-        { type = "text", name = "detail_meta", text = { text = "" }, size = { 338, 20 }, at = { 518, 178 } },
-        { type = "text", name = "detail_hq", text = { text = "" }, size = { 338, 20 }, at = { 518, 200 } },
-        { type = "text", name = "detail_tpl", text = { text = "" }, size = { 338, 20 }, at = { 518, 222 } },
+        -- Right column: selected legion & HQ inspector (x = 534..880)
+        { type = "text", name = "detail_name", font = "heading", text = { key = "LHQ_NO_SEL" }, size = { 346, 24 }, at = { 534, 152 } },
+        { type = "text", name = "detail_meta", text = { text = "" }, size = { 346, 20 }, at = { 534, 178 } },
+        { type = "text", name = "detail_hq", text = { text = "" }, size = { 346, 20 }, at = { 534, 200 } },
+        { type = "text", name = "detail_tpl", text = { text = "" }, size = { 346, 20 }, at = { 534, 222 } },
 
-        { type = "button", name = "btn_cycle_role", text = { key = "LHQ_BTN_CYCLE_ROLE" }, size = { 338, 26 }, at = { 518, 250 } },
-        { type = "button", name = "btn_cycle_epithet", text = { key = "LHQ_BTN_CYCLE_EPITHET" }, size = { 246, 26 }, at = { 518, 282 } },
-        { type = "button", name = "btn_clear_epithet", text = { key = "LHQ_BTN_CLEAR_EPITHET" }, size = { 86, 26 }, at = { 770, 282 } },
+        { type = "button", name = "btn_cycle_role", text = { key = "LHQ_BTN_CYCLE_ROLE" }, size = { 224, 32 }, at = { 534, 248 } },
+        { type = "button", name = "btn_clear_epithet", text = { key = "LHQ_BTN_CLEAR_EPITHET" }, size = { 109, 31 }, at = { 766, 248 } },
 
-        { type = "button", name = "btn_next_hq", text = { key = "LHQ_BTN_NEXT_HQ" }, size = { 108, 26 }, at = { 518, 314 } },
-        { type = "button", name = "btn_set_hq", text = { key = "LHQ_BTN_SET_HQ" }, size = { 116, 26 }, at = { 632, 314 } },
-        { type = "button", name = "btn_del_hq", text = { key = "LHQ_BTN_DEL_HQ" }, size = { 102, 26 }, at = { 754, 314 } },
+        { type = "button", name = "btn_cycle_epithet", text = { key = "LHQ_BTN_CYCLE_EPITHET" }, size = { 224, 32 }, at = { 534, 284 } },
+        { type = "button", name = "btn_del_hq", text = { key = "LHQ_BTN_DEL_HQ" }, size = { 109, 31 }, at = { 766, 284 } },
 
-        { type = "button", name = "btn_recall_one", text = { key = "LHQ_BTN_RECALL_ONE" }, size = { 108, 26 }, at = { 518, 346 } },
-        { type = "button", name = "btn_drill_one", text = { key = "LHQ_BTN_DRILL_ONE" }, size = { 108, 26 }, at = { 632, 346 } },
-        { type = "button", name = "btn_repl_one", text = { key = "LHQ_BTN_REPLENISH_ONE" }, size = { 110, 26 }, at = { 746, 346 } },
+        { type = "button", name = "btn_next_hq", text = { key = "LHQ_BTN_NEXT_HQ" }, size = { 109, 31 }, at = { 534, 320 } },
+        { type = "button", name = "btn_set_hq", text = { key = "LHQ_BTN_SET_HQ" }, size = { 149, 31 }, at = { 648, 320 } },
+        { type = "button", name = "btn_goto_hq", text = { key = "LHQ_BTN_GOTO_HQ" }, size = { 79, 31 }, at = { 801, 320 } },
 
-        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 166, 26 }, at = { 518, 378 } },
-        { type = "button", name = "btn_goto_hq", text = { key = "LHQ_BTN_GOTO_HQ" }, size = { 166, 26 }, at = { 690, 378 } },
+        { type = "button", name = "btn_recall_one", text = { key = "LHQ_BTN_RECALL_ONE" }, size = { 109, 31 }, at = { 534, 355 } },
+        { type = "button", name = "btn_drill_one", text = { key = "LHQ_BTN_DRILL_ONE" }, size = { 109, 31 }, at = { 648, 355 } },
+        { type = "button", name = "btn_repl_one", text = { key = "LHQ_BTN_REPLENISH_ONE" }, size = { 109, 31 }, at = { 762, 355 } },
 
-        -- Template composition steppers
-        { type = "button", name = "tpl_inf_dec", text = { text = "-" }, size = { 26, 26 }, at = { 518, 412 } },
-        { type = "text", name = "tpl_inf_lbl", text = { text = "0" }, size = { 52, 22 }, align = "center", at = { 546, 415 } },
-        { type = "button", name = "tpl_inf_inc", text = { text = "+" }, size = { 26, 26 }, at = { 600, 412 } },
+        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 149, 31 }, at = { 534, 390 } },
+        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 149, 31 }, at = { 692, 390 } },
 
-        { type = "button", name = "tpl_cav_dec", text = { text = "-" }, size = { 26, 26 }, at = { 632, 412 } },
-        { type = "text", name = "tpl_cav_lbl", text = { text = "0" }, size = { 52, 22 }, align = "center", at = { 660, 415 } },
-        { type = "button", name = "tpl_cav_inc", text = { text = "+" }, size = { 26, 26 }, at = { 714, 412 } },
+        -- Template composition steppers (sprite arrows, no text snapping)
+        { type = "button", name = "tpl_inf_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 534, 432 } },
+        { type = "text", name = "tpl_inf_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 560, 434 } },
+        { type = "button", name = "tpl_inf_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 616, 432 } },
 
-        { type = "button", name = "tpl_art_dec", text = { text = "-" }, size = { 26, 26 }, at = { 746, 412 } },
-        { type = "text", name = "tpl_art_lbl", text = { text = "0" }, size = { 52, 22 }, align = "center", at = { 774, 415 } },
-        { type = "button", name = "tpl_art_inc", text = { text = "+" }, size = { 26, 26 }, at = { 828, 412 } },
+        { type = "button", name = "tpl_cav_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 652, 432 } },
+        { type = "text", name = "tpl_cav_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 678, 434 } },
+        { type = "button", name = "tpl_cav_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 734, 432 } },
 
-        -- Automation Options section + Stop Jobs
-        { type = "text", name = "sec_opts", font = "heading", text = { key = "LHQ_SEC_OPTS" }, size = { 300, 22 }, at = { 24, 460 } },
-        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 150, 26 }, at = { 706, 456 } },
+        { type = "button", name = "tpl_art_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 770, 432 } },
+        { type = "text", name = "tpl_art_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 796, 434 } },
+        { type = "button", name = "tpl_art_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 852, 432 } },
+
+        -- Automation Options section
+        { type = "text", name = "sec_opts", font = "heading", text = { key = "LHQ_SEC_OPTS" }, size = { 300, 22 }, at = { 20, 478 } },
 
         -- Left options column
-        { type = "button", name = "chk_peace_return", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 24, 488 } },
-        { type = "text", name = "lbl_peace_return", text = { key = "LHQ_OPT_PEACE_RETURN" }, size = { 370, 20 }, at = { 54, 491 } },
+        { type = "button", name = "chk_peace_return", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 504 } },
+        { type = "text", name = "lbl_peace_return", text = { key = "LHQ_OPT_PEACE_RETURN" }, size = { 390, 20 }, at = { 50, 507 } },
 
-        { type = "button", name = "chk_auto_drill", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 24, 516 } },
-        { type = "text", name = "lbl_auto_drill", text = { key = "LHQ_OPT_AUTO_DRILL" }, size = { 370, 20 }, at = { 54, 519 } },
+        { type = "button", name = "chk_auto_drill", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 532 } },
+        { type = "text", name = "lbl_auto_drill", text = { key = "LHQ_OPT_AUTO_DRILL" }, size = { 390, 20 }, at = { 50, 535 } },
 
-        { type = "button", name = "chk_stop_drill_war", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 24, 544 } },
-        { type = "text", name = "lbl_stop_drill_war", text = { key = "LHQ_OPT_STOP_DRILL_WAR" }, size = { 370, 20 }, at = { 54, 547 } },
+        { type = "button", name = "chk_stop_drill_war", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 560 } },
+        { type = "text", name = "lbl_stop_drill_war", text = { key = "LHQ_OPT_STOP_DRILL_WAR" }, size = { 390, 20 }, at = { 50, 563 } },
 
-        { type = "button", name = "chk_auto_leader", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 24, 572 } },
-        { type = "text", name = "lbl_auto_leader", text = { key = "LHQ_OPT_AUTO_LEADER" }, size = { 370, 20 }, at = { 54, 575 } },
+        { type = "button", name = "chk_auto_leader", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 588 } },
+        { type = "text", name = "lbl_auto_leader", text = { key = "LHQ_OPT_AUTO_LEADER" }, size = { 390, 20 }, at = { 50, 591 } },
 
         -- Right options column
-        { type = "button", name = "chk_supply_safe", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 446, 488 } },
-        { type = "text", name = "lbl_supply_safe", text = { key = "LHQ_OPT_SUPPLY_SAFE" }, size = { 380, 20 }, at = { 476, 491 } },
+        { type = "button", name = "chk_supply_safe", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 504 } },
+        { type = "text", name = "lbl_supply_safe", text = { key = "LHQ_OPT_SUPPLY_SAFE" }, size = { 390, 20 }, at = { 490, 507 } },
 
-        { type = "button", name = "chk_auto_enroll", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 446, 516 } },
-        { type = "text", name = "lbl_auto_enroll", text = { key = "LHQ_OPT_AUTO_ENROLL" }, size = { 380, 20 }, at = { 476, 519 } },
+        { type = "button", name = "chk_auto_enroll", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 532 } },
+        { type = "text", name = "lbl_auto_enroll", text = { key = "LHQ_OPT_AUTO_ENROLL" }, size = { 390, 20 }, at = { 490, 535 } },
 
-        { type = "button", name = "chk_hq_suffix", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 446, 544 } },
-        { type = "text", name = "lbl_hq_suffix", text = { key = "LHQ_OPT_SHOW_HQ_SUFFIX" }, size = { 380, 20 }, at = { 476, 547 } },
+        { type = "button", name = "chk_hq_suffix", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 560 } },
+        { type = "text", name = "lbl_hq_suffix", text = { key = "LHQ_OPT_SHOW_HQ_SUFFIX" }, size = { 390, 20 }, at = { 490, 563 } },
 
-        -- Status footer (safely above 700 - 60 = 640 Close button)
-        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 832, 24 }, at = { 24, 602 } },
+        -- Status footer (safely above 710 - 60 = 650 Close button)
+        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 618 } },
       },
     },
   },
