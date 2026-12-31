@@ -74,6 +74,18 @@ def check_localisation():
     assert_ok(not missing, f"All Lua LHQ_* keys present in localisation (missing={missing})")
     assert_ok("LHQ_DESCRIPTION" in key_sets["simp_chinese"], "LHQ_DESCRIPTION present in localisation")
 
+    # Check EU4 triggered_modifiers + standard localisation
+    tm_path = MOD_DIR / "common" / "triggered_modifiers" / "lhq_leader_cap.txt"
+    assert_ok(tm_path.is_file(), "lhq_leader_cap.txt exists")
+    tm_txt = tm_path.read_text(encoding="utf-8")
+    assert_ok("free_land_leader_pool" in tm_txt and "free_navy_leader_pool" in tm_txt, "lhq_leader_cap.txt defines land & naval leader pools")
+    assert_ok("ai = no" in tm_txt, "lhq_leader_cap.txt restricted to player (ai = no)")
+    for lname, header in [("lhq_modifiers_l_simp_chinese.yml", "l_simp_chinese:"), ("lhq_modifiers_l_english.yml", "l_english:")]:
+        lp = MOD_DIR / "localisation" / lname
+        raw = lp.read_bytes()
+        assert_ok(raw.startswith(b"\xef\xbb\xbf"), f"EU4 {lname} has UTF-8 BOM")
+        assert_ok(raw.decode("utf-8-sig").splitlines()[0] == header, f"EU4 {lname} starts with {header}")
+
 
 def check_lua_static_compat():
     for lp in sorted(LUA_DIR.glob("*.lua")):

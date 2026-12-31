@@ -1,0 +1,26 @@
+# Player-only expanded land and naval leader pool for multi-theater corps warfare.
+lhq_high_command_staff = {
+	potential = {
+		ai = no
+	}
+	trigger = {
+		ai = no
+	}
+	free_land_leader_pool = 12
+	free_navy_leader_pool = 8
+}
+
+lhq_theater_general_staff = {
+	potential = {
+		ai = no
+	}
+	trigger = {
+		ai = no
+		OR = {
+			land_forcelimit = 120
+			naval_forcelimit = 100
+		}
+	}
+	free_land_leader_pool = 18
+	free_navy_leader_pool = 12
+}

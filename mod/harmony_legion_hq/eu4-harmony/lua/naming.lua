@@ -1,10 +1,21 @@
 -- naming.lua: Legion designation & honorific naming engine for Harmony Legion & HQ.
+-- Per-role ordinal numbering (第几XX军 counts strictly within that role).
 -- Lua 5.1 / 5.4 compatible (no //, no math.type, no bitwise ops).
 local M = {}
 
 M.STYLES = { "imperial_cn", "european", "roman", "slavic", "ottoman", "modern" }
 M.NUMERALS = { "chinese", "arabic", "roman" }
-M.ROLES = { "guard", "field", "siege", "garrison", "suppress", "expedition", "reserve" }
+M.ROLES = { "guard", "field", "siege", "expedition", "garrison", "suppress", "reserve" }
+
+M.ROLE_ORDER = {
+  guard = 1,
+  field = 2,
+  siege = 3,
+  expedition = 4,
+  garrison = 5,
+  suppress = 6,
+  reserve = 7,
+}
 
 M.STYLE_KEY = {
   imperial_cn = "LHQ_STYLE_IMPERIAL_CN",
@@ -32,12 +43,46 @@ M.ROLE_KEY = {
 }
 
 local STYLE_EPITHETS = {
-  imperial_cn = { "羽林", "龙骧", "虎贲", "神策", "天武", "骁骑", "威远", "定边", "靖难", "镇岳" },
-  european = { "铁血", "近卫", "王冠", "狮心", "黑鹰", "荣耀", "先锋", "雷霆", "皇家", "曙光" },
-  roman = { "奥古斯都", "凯撒", "铁壁", "雷霆", "胜利", "雄鹰", "朱庇特", "马尔斯", "不败", "元老院" },
-  slavic = { "双头鹰", "近卫", "暴风", "寒铁", "哥萨克", "铁锤", "雷鸣", "圣乔治", "红旗", "远东" },
-  ottoman = { "新月", "征服者", "耶尼切里", "苏丹", "赤月", "雷电", "苍狼", "黄金", "铁骑", "星月" },
-  modern = { "合成", "重装", "突击", "装甲", "快反", "铁拳", "锋刃", "利剑", "长城", "飓风" },
+  imperial_cn = {
+    "羽林", "龙骧", "虎贲", "神策", "天武", "骁骑", "威远", "定边", "靖难", "镇岳",
+    "玄甲", "御林", "禁卫", "飞熊", "白虎", "朱雀", "玄武", "青龙", "忠武", "昭烈",
+    "镇北", "定西", "平南", "征东", "伏波", "横海", "破虏", "骠骑", "车骑", "虎威",
+    "鹰扬", "锐士", "无当", "陷阵", "白毦", "铁骑", "神机", "天策", "凌烟", "靖海",
+    "安西", "北庭", "瀚海", "长城",
+  },
+  slavic = {
+    "双头鹰", "近卫", "暴风", "寒铁", "哥萨克", "铁锤", "雷鸣", "圣乔治", "红旗", "远东",
+    "普列奥布拉任斯基", "谢苗诺夫", "伊兹梅洛夫", "顿河", "库班", "乌拉尔", "西伯利亚", "涅瓦", "莫斯科", "伏尔加",
+    "北极星", "暴雪", "白桦", "雄熊", "沙皇", "帝国", "铁血", "荣耀", "圣安德烈", "圣亚历山大",
+    "骑炮", "掷弹兵", "黑海", "波罗的海", "高加索", "彼得", "叶卡捷琳娜", "苏沃洛夫", "库图佐夫", "近卫胸甲",
+    "雪狼", "风暴",
+  },
+  european = {
+    "铁血", "近卫", "王冠", "狮心", "黑鹰", "荣耀", "先锋", "雷霆", "皇家", "曙光",
+    "十字军", "圣殿", "金百合", "金狮", "白鹰", "苍穹", "铁卫", "龙骑", "掷弹", "火枪",
+    "骠骑", "胸甲", "禁卫", "王室", "自由", "胜利", "光辉", "烈焰", "风暴", "破阵",
+    "铁壁", "无畏", "雄狮", "银鹰", "圣剑", "盾墙", "远征", "凯旋", "黑骑", "帝国",
+    "老近卫", "皇家炮兵",
+  },
+  roman = {
+    "奥古斯都", "凯撒", "铁壁", "雷霆", "胜利", "雄鹰", "朱庇特", "马尔斯", "不败", "元老院",
+    "弗拉维", "图拉真", "哈德良", "米纳娃", "阿波罗", "海王", "西西里", "日耳曼", "帕提亚", "不列颠",
+    "高卢", "西班牙", "马其顿", "塞琉古", "阿非利加", "埃及", "叙利亚", "多瑙", "莱茵", "罗马",
+    "禁卫", "黄金鹰", "红盾", "百战", "忠义", "神圣", "永恒", "帝国", "征服者", "复仇者",
+    "铁面", "烈日",
+  },
+  ottoman = {
+    "新月", "征服者", "耶尼切里", "苏丹", "赤月", "雷电", "苍狼", "黄金", "铁骑", "星月",
+    "安纳托利亚", "鲁米利亚", "君士坦丁", "巴尔干", "黑海", "爱琴海", "大马士革", "开罗", "巴格达", "麦加",
+    "麦地那", "阿纳多卢", "法提赫", "卡努尼", "西帕希", "阿金吉", "博斯坦吉", "卡皮库鲁", "帕迪沙", "帝国",
+    "烈风", "砂暴", "弯刀", "赤焰", "狮鹫", "雄鹰", "荣耀", "圣旗", "铁炮", "天佑",
+  },
+  modern = {
+    "合成", "重装", "突击", "装甲", "快反", "铁拳", "锋刃", "利剑", "长城", "飓风",
+    "雷霆", "闪电", "钢铁", "猛虎", "雄鹰", "苍龙", "飞虎", "猎豹", "战狼", "先锋",
+    "破晓", "长空", "怒涛", "火山", "震岳", "北辰", "天盾", "神盾", "金盾", "红盾",
+    "铁流", "雄狮", "暴风", "极光", "瀚海", "远征", "机动", "重炮", "卫戍", "荣誉",
+  },
 }
 
 local STYLE_NOUNS = {
@@ -98,60 +143,12 @@ local STYLE_NOUNS = {
 }
 
 local STYLE_SHORT = {
-  imperial_cn = {
-    guard = "禁",
-    field = "野",
-    siege = "炮",
-    garrison = "守",
-    suppress = "骑",
-    expedition = "征",
-    reserve = "备",
-  },
-  european = {
-    guard = "卫",
-    field = "野",
-    siege = "炮",
-    garrison = "防",
-    suppress = "骑",
-    expedition = "远",
-    reserve = "备",
-  },
-  roman = {
-    guard = "近",
-    field = "团",
-    siege = "工",
-    garrison = "疆",
-    suppress = "辅",
-    expedition = "征",
-    reserve = "备",
-  },
-  slavic = {
-    guard = "近",
-    field = "野",
-    siege = "炮",
-    garrison = "卫",
-    suppress = "哥",
-    expedition = "远",
-    reserve = "备",
-  },
-  ottoman = {
-    guard = "禁",
-    field = "主",
-    siege = "炮",
-    garrison = "守",
-    suppress = "骑",
-    expedition = "征",
-    reserve = "备",
-  },
-  modern = {
-    guard = "集",
-    field = "野",
-    siege = "炮",
-    garrison = "守",
-    suppress = "机",
-    expedition = "远",
-    reserve = "备",
-  },
+  imperial_cn = { guard = "禁", field = "野", siege = "炮", garrison = "守", suppress = "骑", expedition = "征", reserve = "备" },
+  european = { guard = "卫", field = "野", siege = "炮", garrison = "防", suppress = "骑", expedition = "远", reserve = "备" },
+  roman = { guard = "近", field = "团", siege = "工", garrison = "疆", suppress = "辅", expedition = "征", reserve = "备" },
+  slavic = { guard = "近", field = "野", siege = "炮", garrison = "卫", suppress = "哥", expedition = "远", reserve = "备" },
+  ottoman = { guard = "禁", field = "主", siege = "炮", garrison = "守", suppress = "骑", expedition = "征", reserve = "备" },
+  modern = { guard = "集", field = "野", siege = "炮", garrison = "守", suppress = "机", expedition = "远", reserve = "备" },
 }
 
 local CN_DIGITS = { "", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
@@ -250,6 +247,10 @@ function M.epithets_of(style)
   return STYLE_EPITHETS[style] or STYLE_EPITHETS.european
 end
 
+function M.epithet_count(style)
+  return #M.epithets_of(style)
+end
+
 function M.epithet_name(style, idx)
   if not idx or idx <= 0 then return nil end
   local list = M.epithets_of(style)
@@ -278,11 +279,41 @@ function M.cycle_role(current)
   return M.cycle_list(M.ROLES, current)
 end
 
-function M.cycle_epithet(style, current_idx)
+function M.cycle_epithet(style, current_idx, delta)
   local list = M.epithets_of(style)
+  local total = #list
+  local step = (delta == -1) and -1 or 1
   local n = math.floor(tonumber(current_idx) or 0)
-  if n >= #list then return 0 end
-  return n + 1
+  n = (n + step) % (total + 1)
+  return n
+end
+
+function M.random_unused_epithet(style, legions, current_idx, seed)
+  local list = M.epithets_of(style)
+  local total = #list
+  if total == 0 then return 0 end
+  local used = {}
+  for _, lg in pairs(legions or {}) do
+    local idx = math.floor(tonumber(lg.epithet_idx) or 0)
+    if idx >= 1 and idx <= total then
+      used[idx] = true
+    end
+  end
+  local pool = {}
+  for i = 1, total do
+    if not used[i] and i ~= current_idx then
+      pool[#pool + 1] = i
+    end
+  end
+  if #pool == 0 then
+    for i = 1, total do
+      if i ~= current_idx then pool[#pool + 1] = i end
+    end
+  end
+  if #pool == 0 then return 1 end
+  local s = math.abs(math.floor(tonumber(seed) or 1))
+  local pick = ((s * 2654435761) % #pool) + 1
+  return pool[pick]
 end
 
 function M.infer_role(army, is_largest)
@@ -301,11 +332,15 @@ function M.infer_role(army, is_largest)
   return "field"
 end
 
-function M.next_serial(legions)
+-- Per-role serial number: returns lowest unused positive integer strictly within `role`.
+function M.next_serial(legions, role, exclude_id)
+  local target_role = role or "field"
   local used = {}
-  for _, lg in pairs(legions or {}) do
-    if type(lg.serial) == "number" and lg.serial >= 1 then
-      used[math.floor(lg.serial)] = true
+  for id, lg in pairs(legions or {}) do
+    if id ~= exclude_id and (lg.role or "field") == target_role then
+      if type(lg.serial) == "number" and lg.serial >= 1 then
+        used[math.floor(lg.serial)] = true
+      end
     end
   end
   local i = 1
@@ -313,6 +348,27 @@ function M.next_serial(legions)
     i = i + 1
   end
   return i
+end
+
+-- Upgrade legacy global-numbered saves so each role is cleanly numbered 1..N preserving relative order.
+function M.normalize_role_serials(legions)
+  local by_role = {}
+  for id, lg in pairs(legions or {}) do
+    local role = lg.role or "field"
+    if not by_role[role] then by_role[role] = {} end
+    by_role[role][#by_role[role] + 1] = id
+  end
+  for _, ids in pairs(by_role) do
+    table.sort(ids, function(a, b)
+      local sa = legions[a].serial or 999999
+      local sb = legions[b].serial or 999999
+      if sa ~= sb then return sa < sb end
+      return a < b
+    end)
+    for idx, id in ipairs(ids) do
+      legions[id].serial = idx
+    end
+  end
 end
 
 function M.format_full(legion, hq_name, opts)

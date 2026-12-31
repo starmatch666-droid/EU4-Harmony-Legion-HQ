@@ -141,8 +141,32 @@ check(naming.detect_default_style("TUR", {}) == "ottoman", "Detect TUR -> ottoma
 check(naming.detect_default_style("BYZ", {}) == "roman", "Detect BYZ -> roman")
 check(naming.detect_default_style("FRA", {}) == "european", "Detect FRA -> european")
 
-local used_lg = { [1] = { serial = 1 }, [3] = { serial = 3 } }
-check(naming.next_serial(used_lg) == 2, "next_serial fills gap (2)")
+local used_lg = {
+  [1] = { serial = 1, role = "field" },
+  [2] = { serial = 1, role = "expedition" },
+  [3] = { serial = 3, role = "field" },
+}
+check(naming.next_serial(used_lg, "field") == 2, "next_serial fills gap within field (2)")
+check(naming.next_serial(used_lg, "expedition") == 2, "next_serial counts separately per role (expedition -> 2)")
+check(naming.next_serial(used_lg, "garrison") == 1, "next_serial starts at 1 for new role (garrison -> 1)")
+
+local legacy = {
+  [10] = { id = 10, serial = 1, role = "expedition" },
+  [11] = { id = 11, serial = 2, role = "expedition" },
+  [12] = { id = 12, serial = 3, role = "field" },
+  [13] = { id = 13, serial = 4, role = "garrison" },
+}
+naming.normalize_role_serials(legacy)
+check(legacy[10].serial == 1 and legacy[11].serial == 2, "normalize preserves expedition 1, 2")
+check(legacy[12].serial == 1 and legacy[13].serial == 1, "normalize resets field & garrison to 1")
+
+for _, st in ipairs(naming.STYLES) do
+  check(naming.epithet_count(st) >= 40, "style " .. st .. " has >= 40 epithets (" .. naming.epithet_count(st) .. ")")
+end
+check(naming.cycle_epithet("slavic", 0, 1) == 1, "epithet next from 0 -> 1")
+check(naming.cycle_epithet("slavic", 0, -1) == naming.epithet_count("slavic"), "epithet prev from 0 wraps to last")
+local rand_ep = naming.random_unused_epithet("slavic", { [1] = { epithet_idx = 1 }, [2] = { epithet_idx = 2 } }, 0, 42)
+check(rand_ep >= 3 and rand_ep <= naming.epithet_count("slavic"), "random_unused_epithet skips used indices")
 check(naming.infer_role({ regiments = 24, units = { infantry = 12, cavalry = 2, artillery = 10 } }, false) == "siege", "infer_role siege")
 check(naming.infer_role({ regiments = 30, units = { infantry = 16, cavalry = 4, artillery = 10 } }, true) == "guard", "infer_role guard")
 check(naming.infer_role({ regiments = 12, units = { infantry = 6, cavalry = 6, artillery = 0 } }, false) == "suppress", "infer_role suppress")
@@ -194,6 +218,8 @@ local function make_mock()
     recruits = {},
     merges = {},
     assigned = {},
+    attached = {},
+    detached = {},
     camera_calls = {},
     map_paints = 0,
     map_releases = 0,
@@ -344,6 +370,16 @@ local function make_mock()
       stop_drill = function(id)
         world.stop_drills[#world.stop_drills + 1] = id
         if world.armies[id] then world.armies[id].mission = nil end
+        return true
+      end,
+      detach = function(id)
+        world.detached[#world.detached + 1] = id
+        if world.armies[id] then world.armies[id].attached_to = nil end
+        return true
+      end,
+      attach = function(id, target)
+        world.attached[#world.attached + 1] = { id = id, target = target }
+        if world.armies[id] then world.armies[id].attached_to = target end
         return true
       end,
       merge = function(ids)
@@ -512,6 +548,45 @@ handlers.on_day(game, { year = 1445, month = 1, day = 5 })
 check(#world.merges == 1 and world.merges[1][1] == 101 and world.merges[1][2] == 901, "merge placed target legion 101 FIRST ({101, 901})")
 check(world.armies[101] ~= nil and world.armies[901] == nil, "target legion 101 survived merge with absorbed regiment")
 check(world.armies[101].leader == 1, "leader preserved across merge")
+
+-- Test per-role roster ordering & v1.1.0 epithet cycling (right-click prev / shift random)
+handlers.on_button(game, "panel.btn_cycle_epithet", { right = true })
+handlers.on_button(game, "panel.btn_cycle_epithet", { shift = true })
+check(world.win_state.panel.btn_cycle_epithet.tooltip.text:find("/42") ~= nil or world.win_state.panel.btn_cycle_epithet.tooltip.text:find("/44") ~= nil, "btn_cycle_epithet tooltip shows expanded total")
+
+-- Test Theater Corps rally / attach / detach & smart wartime general assignment
+world.armies[101].province = 1816
+world.armies[101].route = {}
+world.armies[102].province = 1816
+world.armies[102].route = {}
+world.armies[102].leader = nil
+world.armies[103].province = 1821
+world.armies[103].route = {}
+world.armies[103].in_battle = true
+local saved_c = handlers.save_data()
+for _, lg in ipairs(saved_c.legions) do
+  if lg.id == 101 or lg.id == 102 then lg.hq = 1816 end
+end
+handlers.on_session(game, saved_c)
+world.attached = {}
+world.detached = {}
+handlers.on_button(game, "legion_btn", { right = true })
+handlers.on_button(game, "panel.roster.row_select", { row = 1 })
+handlers.on_button(game, "panel.btn_corps_rally", {})
+check(#world.attached >= 1 and world.armies[102].attached_to == 101, "corps_rally attached army 102 to flagship 101")
+handlers.on_button(game, "panel.btn_corps_detach", {})
+check(#world.detached >= 1 and world.armies[102].attached_to == nil, "corps_detach detached army 102")
+
+-- Smart general assignment protects in-battle army 103's leader (id=2)
+world.armies[101].leader = nil
+world.leaders[1].army = nil
+world.leaders[2].army = 103
+world.leaders[3].army = nil
+world.wars = { "OIT" }
+handlers.on_button(game, "panel.btn_auto_generals", {})
+check(world.armies[103].leader == 2, "smart_generals did NOT steal leader from in-battle army 103")
+check(world.armies[101].leader == 3, "smart_generals assigned best general (于谦 id=3) to flagship 101")
+world.wars = {}
 
 -- Test save_data / on_session round-trip & pruning disbanded armies
 local saved2 = handlers.save_data()

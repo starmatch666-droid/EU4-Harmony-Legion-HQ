@@ -4,6 +4,7 @@
 -- Strictly Lua 5.1 / 5.4 compatible (no //, no math.type, no bitwise ops).
 local naming = require("naming")
 local hq = require("hq")
+local corps = require("corps")
 local replenish = require("replenish")
 local map_overlay = require("map_overlay")
 
@@ -54,15 +55,18 @@ local opts = {
   auto_assign_leader = true,
   supply_safe = true,
   auto_enroll_new = true,
+  smart_general_shuttle = true,
   map_overlay = false,
 }
 
 local hqs = {}               -- [pid] = { province, name, tier, created_day }
 local legions = {}           -- [army_id] = { id, serial, role, epithet_idx, hq, template = {inf,cav,art} }
 local recall_jobs = {}       -- [army_id] = { army, hq, dest, started_day }
+local corps_jobs = {}        -- [sub_army_id] = { target, hq, started_day }
 local repl_jobs = {}         -- [army_id] = replenish job table
 local claimed_recruits = {}  -- [recruit_army_id] = target_legion_id
 local roster_ids = {}        -- ordered army IDs matching visible list rows
+local rand_seed = 1
 
 local panel_open = false
 local selected_unit = nil    -- currently selected army in single_unitpanel
@@ -104,7 +108,7 @@ local function ensure_legion(game, army, is_largest)
   local assigned_hq = hq.nearest_hq(game, army.province, hqs, cached_day)
   lg = {
     id = army.id,
-    serial = naming.next_serial(legions),
+    serial = naming.next_serial(legions, role),
     role = role,
     epithet_idx = 0,
     hq = assigned_hq,
@@ -135,6 +139,7 @@ local function sync_armies(game, auto_enroll)
     if not alive[id] then
       legions[id] = nil
       recall_jobs[id] = nil
+      corps_jobs[id] = nil
       repl_jobs[id] = nil
       if focused_id == id then focused_id = nil end
       ui_dirty = true
@@ -266,10 +271,20 @@ local function paint_panel(game)
   w.btn_num.tooltip = { text = tr("LHQ_NUM_BTN") .. ": " .. num_label }
   w.btn_map.tooltip = { text = tr("LHQ_BTN_MAP") .. ": " .. map_label }
 
-  -- Build sorted roster rows
+  -- Determine flagship per HQ for roster badges
+  local flagships = {}
+  for hq_pid in pairs(hqs) do
+    local f = corps.pick_flagship(game, legions, hq_pid, alive)
+    if f then flagships[f.id] = true end
+  end
+
+  -- Build sorted roster rows grouped by role order, then per-role serial
   local list_ids = {}
   for id in pairs(legions) do list_ids[#list_ids + 1] = id end
   table.sort(list_ids, function(a, b)
+    local ra = naming.ROLE_ORDER[legions[a].role or "field"] or 99
+    local rb = naming.ROLE_ORDER[legions[b].role or "field"] or 99
+    if ra ~= rb then return ra < rb end
     local sa, sb = legions[a].serial or 999, legions[b].serial or 999
     if sa ~= sb then return sa < sb end
     return a < b
@@ -285,7 +300,13 @@ local function paint_panel(game)
     local name_str = naming.format_full(lg, hq_name, opts)
     local str_k = math.floor((a and tonumber(a.strength) or 0) + 0.5)
     local max_k = math.floor((a and tonumber(a.max_strength) or 0) + 0.5)
-    local meta = string.format("%dk/%dk | %s | %s", str_k, max_k, hq_name, status_label_of(game, a, lg))
+    local tag = ""
+    if a and a.attached_to ~= nil then
+      tag = " " .. tr("LHQ_TAG_ATTACHED")
+    elseif flagships[id] then
+      tag = " " .. tr("LHQ_TAG_FLAGSHIP")
+    end
+    local meta = string.format("%dk/%dk | %s | %s%s", str_k, max_k, hq_name, status_label_of(game, a, lg), tag)
     rows[#rows + 1] = {
       row_select = { frame = (id == focused_id) and 2 or 1 },
       row_title = { text = { text = name_str } },
@@ -309,6 +330,9 @@ local function paint_panel(game)
   w.btn_recall_one.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
   w.btn_drill_one.enabled = has_sel
   w.btn_repl_one.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_corps_rally.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_corps_detach.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
+  w.btn_auto_generals.enabled = true
   w.btn_goto_army.enabled = has_sel
   w.btn_goto_hq.enabled = has_sel and lg.hq ~= nil and hqs[lg.hq] ~= nil
 
@@ -354,8 +378,10 @@ local function paint_panel(game)
       key = "LHQ_DETAIL_TPL",
       values = { INF = tpl.inf, CAV = tpl.cav, ART = tpl.art, DEF = def.total },
     }
+    local ep_total = naming.epithet_count(opts.style)
+    local ep_idx = math.floor(tonumber(lg.epithet_idx) or 0)
     w.btn_cycle_role.tooltip = { text = tr("LHQ_BTN_CYCLE_ROLE") .. ": " .. role_name }
-    w.btn_cycle_epithet.tooltip = { text = tr("LHQ_BTN_CYCLE_EPITHET") .. ": " .. ep }
+    w.btn_cycle_epithet.tooltip = { text = string.format("%s: %s (%d/%d) | 左下/右上/Shift随机", tr("LHQ_BTN_CYCLE_EPITHET"), ep, ep_idx, ep_total) }
     w.tpl_inf_lbl.text = { text = tr("LHQ_TPL_INF") .. tostring(tpl.inf) }
     w.tpl_cav_lbl.text = { text = tr("LHQ_TPL_CAV") .. tostring(tpl.cav) }
     w.tpl_art_lbl.text = { text = tr("LHQ_TPL_ART") .. tostring(tpl.art) }
@@ -369,6 +395,7 @@ local function paint_panel(game)
   w.chk_supply_safe.frame = opts.supply_safe and 2 or 1
   w.chk_auto_enroll.frame = opts.auto_enroll_new and 2 or 1
   w.chk_hq_suffix.frame = opts.show_hq_suffix and 2 or 1
+  w.chk_smart_generals.frame = opts.smart_general_shuttle and 2 or 1
 
   if status_vals then
     w.status_text.text = { key = status_key, values = status_vals }
@@ -398,21 +425,31 @@ end
 
 local function do_auto_name_all(game)
   local alive, largest_id = sync_armies(game, true)
-  local ids = {}
-  for id in pairs(alive) do ids[#ids + 1] = id end
-  table.sort(ids)
-  local serial = 1
-  for _, id in ipairs(ids) do
-    local a = alive[id]
+  local by_role = {}
+  local count = 0
+  for id, a in pairs(alive) do
     local lg = ensure_legion(game, a, id == largest_id)
-    lg.serial = serial
-    serial = serial + 1
-    lg.role = naming.infer_role(a, id == largest_id)
+    local role = naming.infer_role(a, id == largest_id)
+    lg.role = role
     if not lg.hq or not hqs[lg.hq] then
       lg.hq = hq.nearest_hq(game, a.province, hqs, cached_day)
     end
+    if not by_role[role] then by_role[role] = {} end
+    by_role[role][#by_role[role] + 1] = id
+    count = count + 1
   end
-  set_status("LHQ_STATUS_AUTO_NAME", { N = #ids })
+  for _, ids in pairs(by_role) do
+    table.sort(ids, function(a, b)
+      local ra = tonumber(alive[a] and alive[a].regiments) or 0
+      local rb = tonumber(alive[b] and alive[b].regiments) or 0
+      if ra ~= rb then return ra > rb end
+      return a < b
+    end)
+    for idx, id in ipairs(ids) do
+      legions[id].serial = idx
+    end
+  end
+  set_status("LHQ_STATUS_AUTO_NAME", { N = count })
   last_unit_btn_sig = nil
 end
 
@@ -487,6 +524,7 @@ end
 local function do_stop_jobs()
   local n = 0
   for id in pairs(recall_jobs) do recall_jobs[id] = nil; n = n + 1 end
+  for id in pairs(corps_jobs) do corps_jobs[id] = nil; n = n + 1 end
   for id in pairs(repl_jobs) do repl_jobs[id] = nil; n = n + 1 end
   claimed_recruits = {}
   set_status("LHQ_STATUS_STOP_JOBS", { N = n })
@@ -585,11 +623,19 @@ local function handle_panel_button(game, widget, click)
   elseif widget == "btn_cycle_role" and focused_id and legions[focused_id] then
     local lg = legions[focused_id]
     lg.role = naming.cycle_role(lg.role)
+    lg.serial = naming.next_serial(legions, lg.role, focused_id)
     lg.template = replenish.default_template(lg.role)
     ui_dirty = true; last_unit_btn_sig = nil
   elseif widget == "btn_cycle_epithet" and focused_id and legions[focused_id] then
     local lg = legions[focused_id]
-    lg.epithet_idx = naming.cycle_epithet(opts.style, lg.epithet_idx)
+    if click and click.shift then
+      rand_seed = rand_seed + cached_day + (focused_id % 997) + 17
+      lg.epithet_idx = naming.random_unused_epithet(opts.style, legions, lg.epithet_idx, rand_seed)
+    elseif click and click.right then
+      lg.epithet_idx = naming.cycle_epithet(opts.style, lg.epithet_idx, -1)
+    else
+      lg.epithet_idx = naming.cycle_epithet(opts.style, lg.epithet_idx, 1)
+    end
     ui_dirty = true; last_unit_btn_sig = nil
   elseif widget == "btn_clear_epithet" and focused_id and legions[focused_id] then
     legions[focused_id].epithet_idx = 0
@@ -616,6 +662,18 @@ local function handle_panel_button(game, widget, click)
     ui_dirty = true; last_unit_btn_sig = nil
   elseif widget == "btn_repl_one" and focused_id then
     do_replenish_one(game, focused_id)
+  elseif widget == "btn_corps_rally" and focused_id and legions[focused_id] and legions[focused_id].hq then
+    local n = corps.rally_and_attach(game, legions, legions[focused_id].hq, corps_jobs, cached_day)
+    set_status("LHQ_STATUS_CORPS_RALLY", { N = n })
+    last_unit_btn_sig = nil
+  elseif widget == "btn_corps_detach" and focused_id and legions[focused_id] and legions[focused_id].hq then
+    local n = corps.detach_all(game, legions, legions[focused_id].hq, corps_jobs)
+    set_status("LHQ_STATUS_CORPS_DETACH", { N = n })
+    last_unit_btn_sig = nil
+  elseif widget == "btn_auto_generals" then
+    local n = corps.assign_generals_smart(game, legions, hqs, cached_in_war)
+    set_status("LHQ_STATUS_AUTO_GEN", { N = n })
+    last_unit_btn_sig = nil
   elseif widget == "btn_goto_army" and focused_id then
     local a = game.army.get(focused_id)
     if a and a.province then look_at_province(game, a.province) end
@@ -634,6 +692,7 @@ local function handle_panel_button(game, widget, click)
   elseif widget == "chk_supply_safe" then opts.supply_safe = not opts.supply_safe; ui_dirty = true
   elseif widget == "chk_auto_enroll" then opts.auto_enroll_new = not opts.auto_enroll_new; ui_dirty = true
   elseif widget == "chk_hq_suffix" then opts.show_hq_suffix = not opts.show_hq_suffix; ui_dirty = true; last_unit_btn_sig = nil
+  elseif widget == "chk_smart_generals" then opts.smart_general_shuttle = not opts.smart_general_shuttle; ui_dirty = true
   end
 end
 
@@ -641,7 +700,7 @@ end
 return {
   windows = {
     panel = {
-      size = { 900, 710 },
+      size = { 900, 720 },
       title = { key = "LHQ_TITLE" },
       ribbon = "blue",
       close = true,
@@ -706,50 +765,57 @@ return {
         { type = "button", name = "btn_drill_one", text = { key = "LHQ_BTN_DRILL_ONE" }, size = { 109, 31 }, at = { 648, 355 } },
         { type = "button", name = "btn_repl_one", text = { key = "LHQ_BTN_REPLENISH_ONE" }, size = { 109, 31 }, at = { 762, 355 } },
 
-        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 149, 31 }, at = { 534, 390 } },
-        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 149, 31 }, at = { 692, 390 } },
+        { type = "button", name = "btn_corps_rally", text = { key = "LHQ_BTN_CORPS_RALLY" }, size = { 109, 31 }, at = { 534, 390 } },
+        { type = "button", name = "btn_corps_detach", text = { key = "LHQ_BTN_CORPS_DETACH" }, size = { 109, 31 }, at = { 648, 390 } },
+        { type = "button", name = "btn_auto_generals", text = { key = "LHQ_BTN_AUTO_GENERALS" }, size = { 109, 31 }, at = { 762, 390 } },
+
+        { type = "button", name = "btn_goto_army", text = { key = "LHQ_BTN_GOTO_ARMY" }, size = { 149, 31 }, at = { 534, 425 } },
+        { type = "button", name = "btn_stop_jobs", text = { key = "LHQ_BTN_STOP_JOBS" }, size = { 149, 31 }, at = { 692, 425 } },
 
         -- Template composition steppers (sprite arrows, no text snapping)
-        { type = "button", name = "tpl_inf_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 534, 432 } },
-        { type = "text", name = "tpl_inf_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 560, 434 } },
-        { type = "button", name = "tpl_inf_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 616, 432 } },
+        { type = "button", name = "tpl_inf_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 534, 462 } },
+        { type = "text", name = "tpl_inf_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 560, 464 } },
+        { type = "button", name = "tpl_inf_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 616, 462 } },
 
-        { type = "button", name = "tpl_cav_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 652, 432 } },
-        { type = "text", name = "tpl_cav_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 678, 434 } },
-        { type = "button", name = "tpl_cav_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 734, 432 } },
+        { type = "button", name = "tpl_cav_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 652, 462 } },
+        { type = "text", name = "tpl_cav_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 678, 464 } },
+        { type = "button", name = "tpl_cav_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 734, 462 } },
 
-        { type = "button", name = "tpl_art_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 770, 432 } },
-        { type = "text", name = "tpl_art_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 796, 434 } },
-        { type = "button", name = "tpl_art_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 852, 432 } },
+        { type = "button", name = "tpl_art_dec", sprite = "GFX_arrow_left_big", size = { 24, 24 }, at = { 770, 462 } },
+        { type = "text", name = "tpl_art_lbl", text = { text = "0" }, size = { 54, 22 }, align = "center", at = { 796, 464 } },
+        { type = "button", name = "tpl_art_inc", sprite = "GFX_arrow_right_big", size = { 24, 24 }, at = { 852, 462 } },
 
         -- Automation Options section
-        { type = "text", name = "sec_opts", font = "heading", text = { key = "LHQ_SEC_OPTS" }, size = { 300, 22 }, at = { 20, 478 } },
+        { type = "text", name = "sec_opts", font = "heading", text = { key = "LHQ_SEC_OPTS" }, size = { 300, 22 }, at = { 20, 494 } },
 
         -- Left options column
-        { type = "button", name = "chk_peace_return", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 504 } },
-        { type = "text", name = "lbl_peace_return", text = { key = "LHQ_OPT_PEACE_RETURN" }, size = { 390, 20 }, at = { 50, 507 } },
+        { type = "button", name = "chk_peace_return", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 520 } },
+        { type = "text", name = "lbl_peace_return", text = { key = "LHQ_OPT_PEACE_RETURN" }, size = { 390, 20 }, at = { 50, 523 } },
 
-        { type = "button", name = "chk_auto_drill", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 532 } },
-        { type = "text", name = "lbl_auto_drill", text = { key = "LHQ_OPT_AUTO_DRILL" }, size = { 390, 20 }, at = { 50, 535 } },
+        { type = "button", name = "chk_auto_drill", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 546 } },
+        { type = "text", name = "lbl_auto_drill", text = { key = "LHQ_OPT_AUTO_DRILL" }, size = { 390, 20 }, at = { 50, 549 } },
 
-        { type = "button", name = "chk_stop_drill_war", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 560 } },
-        { type = "text", name = "lbl_stop_drill_war", text = { key = "LHQ_OPT_STOP_DRILL_WAR" }, size = { 390, 20 }, at = { 50, 563 } },
+        { type = "button", name = "chk_stop_drill_war", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 572 } },
+        { type = "text", name = "lbl_stop_drill_war", text = { key = "LHQ_OPT_STOP_DRILL_WAR" }, size = { 390, 20 }, at = { 50, 575 } },
 
-        { type = "button", name = "chk_auto_leader", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 588 } },
-        { type = "text", name = "lbl_auto_leader", text = { key = "LHQ_OPT_AUTO_LEADER" }, size = { 390, 20 }, at = { 50, 591 } },
+        { type = "button", name = "chk_auto_leader", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 20, 598 } },
+        { type = "text", name = "lbl_auto_leader", text = { key = "LHQ_OPT_AUTO_LEADER" }, size = { 390, 20 }, at = { 50, 601 } },
 
         -- Right options column
-        { type = "button", name = "chk_supply_safe", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 504 } },
-        { type = "text", name = "lbl_supply_safe", text = { key = "LHQ_OPT_SUPPLY_SAFE" }, size = { 390, 20 }, at = { 490, 507 } },
+        { type = "button", name = "chk_supply_safe", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 520 } },
+        { type = "text", name = "lbl_supply_safe", text = { key = "LHQ_OPT_SUPPLY_SAFE" }, size = { 390, 20 }, at = { 490, 523 } },
 
-        { type = "button", name = "chk_auto_enroll", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 532 } },
-        { type = "text", name = "lbl_auto_enroll", text = { key = "LHQ_OPT_AUTO_ENROLL" }, size = { 390, 20 }, at = { 490, 535 } },
+        { type = "button", name = "chk_auto_enroll", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 546 } },
+        { type = "text", name = "lbl_auto_enroll", text = { key = "LHQ_OPT_AUTO_ENROLL" }, size = { 390, 20 }, at = { 490, 549 } },
 
-        { type = "button", name = "chk_hq_suffix", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 560 } },
-        { type = "text", name = "lbl_hq_suffix", text = { key = "LHQ_OPT_SHOW_HQ_SUFFIX" }, size = { 390, 20 }, at = { 490, 563 } },
+        { type = "button", name = "chk_hq_suffix", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 572 } },
+        { type = "text", name = "lbl_hq_suffix", text = { key = "LHQ_OPT_SHOW_HQ_SUFFIX" }, size = { 390, 20 }, at = { 490, 575 } },
 
-        -- Status footer (safely above 710 - 60 = 650 Close button)
-        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 618 } },
+        { type = "button", name = "chk_smart_generals", sprite = "GFX_checkbox_gold_24", frame = 2, size = { 24, 24 }, at = { 460, 598 } },
+        { type = "text", name = "lbl_smart_generals", text = { key = "LHQ_OPT_SMART_GENERALS" }, size = { 390, 20 }, at = { 490, 601 } },
+
+        -- Status footer (safely above 720 - 60 = 660 Close button)
+        { type = "text", name = "status_text", text = { key = "LHQ_STATUS_READY" }, size = { 860, 24 }, at = { 20, 628 } },
       },
     },
   },
@@ -757,7 +823,7 @@ return {
   on_session = function(game, saved)
     hq.reset()
     map_overlay.reset()
-    hqs, legions, recall_jobs, repl_jobs, claimed_recruits, roster_ids = {}, {}, {}, {}, {}, {}
+    hqs, legions, recall_jobs, corps_jobs, repl_jobs, claimed_recruits, roster_ids = {}, {}, {}, {}, {}, {}, {}
     selected_unit, focused_id, last_unit_btn_sig = nil, nil, nil
     panel_open = false
 
@@ -777,6 +843,7 @@ return {
         for _, k in ipairs({
           "show_hq_suffix", "auto_return_on_peace", "auto_drill_at_hq",
           "stop_drill_on_war", "auto_assign_leader", "supply_safe", "auto_enroll_new",
+          "smart_general_shuttle",
         }) do
           if type(so[k]) == "boolean" then opts[k] = so[k] end
         end
@@ -811,7 +878,7 @@ return {
             local tpl = type(item.template) == "table" and item.template or replenish.default_template(role)
             legions[item.id] = {
               id = item.id,
-              serial = is_int(item.serial) and item.serial or naming.next_serial(legions),
+              serial = is_int(item.serial) and item.serial or naming.next_serial(legions, role),
               role = role,
               epithet_idx = is_int(item.epithet_idx) and item.epithet_idx or 0,
               hq = lg_hq,
@@ -823,6 +890,7 @@ return {
             }
           end
         end
+        naming.normalize_role_serials(legions)
       end
     end
 
@@ -870,6 +938,8 @@ return {
     for _ in pairs(repl_jobs) do has_repl = true; break end
     local has_recall = false
     for _ in pairs(recall_jobs) do has_recall = true; break end
+    local has_corps = false
+    for _ in pairs(corps_jobs) do has_corps = true; break end
 
     if has_repl then
       replenish.tick_rally_and_merge(game, repl_jobs, legions, claimed_recruits, cached_day)
@@ -878,6 +948,13 @@ return {
     if has_recall then
       hq.tick_arrival_and_drill(game, legions, recall_jobs, hqs, cached_player, cached_day, cached_in_war, opts)
       ui_dirty = true
+    end
+    if has_corps then
+      corps.tick_rally_attach(game, legions, corps_jobs, cached_day)
+      ui_dirty = true
+    end
+    if cached_in_war and opts.smart_general_shuttle then
+      corps.assign_generals_smart(game, legions, hqs, true)
     end
     sync_armies(game, opts.auto_enroll_new)
     if panel_open then
@@ -1032,6 +1109,7 @@ return {
         auto_assign_leader = opts.auto_assign_leader,
         supply_safe = opts.supply_safe,
         auto_enroll_new = opts.auto_enroll_new,
+        smart_general_shuttle = opts.smart_general_shuttle,
       },
       hqs = hq_list,
       legions = lg_list,
