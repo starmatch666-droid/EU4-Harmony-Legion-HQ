@@ -1,0 +1,12 @@
+# Unit panel slot for Harmony Legion & HQ: badge/action button + active glow.
+guiButtonType = {
+	name = "legion_btn"
+	quadTextureSprite = "GFX_unitpanel_button_supply_depot"
+	buttonText = "LHQ_UNIT_BTN"
+	buttonFont = "vic_18"
+}
+iconType = {
+	name = "legion_glow"
+	spriteType = "GFX_unitpanel_button_large_glow"
+	Orientation = "UPPER_LEFT"
+}
